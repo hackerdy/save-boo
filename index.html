@@ -12,15 +12,39 @@
   <!-- Classic (non-module) script on purpose: it still runs when the game bundle fails to load or start. -->
   <script>
     (function () {
+      var STYLE = 'font:16px/1.5 system-ui,sans-serif;color:#eee;background:#0a0820;padding:24px;box-sizing:border-box;';
+      function html(why) {
+        return '<h1 style="margin:0 0 8px">Save Boo could not start</h1>' +
+          '<p>' + why + ' Try reloading, or use an up to date Chrome, Edge, Firefox or Safari.</p>' +
+          '<p><button onclick="location.reload()" style="font:inherit;padding:10px 18px">Reload</button></p>';
+      }
       function show(why) {
         var r = document.getElementById('root');
-        if (!r || r.childNodes.length) return;
-        r.innerHTML = '<div style="font:16px/1.5 system-ui,sans-serif;color:#eee;background:#0a0820;min-height:100vh;padding:24px;box-sizing:border-box">' +
-          '<h1 style="margin:0 0 8px">Save Boo could not start</h1>' +
-          '<p>' + why + ' Try reloading, or use an up to date Chrome, Edge, Firefox or Safari.</p></div>';
+        if (!r) return;
+        if (!r.childNodes.length) { r.innerHTML = '<div style="' + STYLE + 'min-height:100vh">' + html(why) + '</div>'; return; }
+        // The app mounted but may be visually empty: cover it with the message (only if not already shown).
+        if (document.getElementById('sb-watchdog')) return;
+        var d = document.createElement('div');
+        d.id = 'sb-watchdog';
+        d.style.cssText = STYLE + 'position:fixed;inset:0;z-index:2147483647;overflow:auto';
+        d.innerHTML = html(why);
+        document.body.appendChild(d);
       }
-      window.addEventListener('error', function (e) { setTimeout(function () { show('Something went wrong while loading (' + (e && e.message || 'unknown error') + ').'); }, 0); });
-      setTimeout(function () { show('The game did not start.'); }, 8000);
+      function visible(el) { var b = el.getBoundingClientRect(); var cs = getComputedStyle(el); return b.width > 0 && b.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && +cs.opacity > 0; }
+      // Healthy = a visible control inside the challenge panel (intro, trial, results). Skipped once the player interacted.
+      function looksEmpty() {
+        var r = document.getElementById('root');
+        if (!r || !r.childNodes.length) return true;
+        var btns = r.querySelectorAll('#challenge button, #challenge input, #challenge [role=button]');
+        for (var i = 0; i < btns.length; i++) if (visible(btns[i])) return false;
+        return true;
+      }
+      var touched = false;
+      ['pointerdown', 'keydown'].forEach(function (n) { window.addEventListener(n, function () { touched = true; }, true); });
+      window.addEventListener('error', function (e) { setTimeout(function () { var r = document.getElementById('root'); if (r && r.childNodes.length) return; show('Something went wrong while loading (' + (e && e.message || 'unknown error') + ').'); }, 0); });
+      setTimeout(function () {
+        try { if (!touched && looksEmpty()) show('The game did not start.'); } catch (e) { show('The game did not start.'); }
+      }, 8000);
     })();
   </script>
   <script type="module" src="/src/main.tsx"></script>

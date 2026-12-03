@@ -1,5 +1,6 @@
 // Headless full playthrough used for docs/TEST_REPORT.md.
-// Modes: desktop | mobile | nowebgl (pointer run) | keyboard (keyboard only, prefers-reduced-motion emulated).
+// Modes: desktop | mobile | nowebgl (pointer run) | keyboard (keyboard only, prefers-reduced-motion emulated) |
+//        large (quick start check at 2560x1440 DPR 2 and 1920x1080 with old/junk localStorage seeded).
 // Usage (needs playwright installed somewhere resolvable, not a project dependency):
 //   npm run build && node scripts/playthrough.mjs
 import { chromium } from 'playwright';
@@ -18,6 +19,49 @@ const kb = mode === 'keyboard';
 const aiMode = process.env.PLAY_AI || 'block';
 
 fs.mkdirSync(shots, { recursive: true });
+
+// Regression check for blank pages on big desktop monitors and stale localStorage: the intro must be usable.
+if (mode === 'large') {
+  const b = await chromium.launch({ args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl'] });
+  const seeds = {
+    clean: {},
+    'old-muted': { saveBooMuted: '1' },
+    junk: { saveBooMuted: 'x', saveBooSettings: '"abc"' },
+    array: { saveBooSettings: '[1,2,3]' },
+    'null': { saveBooSettings: 'null' },
+    'wrong-types': { saveBooSettings: JSON.stringify({ voice: 'no', reducedMotion: 'yes', aiBase: 5, aiKey: {}, lowPower: 1 }) },
+    'old-shape': { saveBooSettings: JSON.stringify({ sound: true, v: 1 }), saveBooMuted: '1' },
+  };
+  const views = [[1920, 1080, 1], [2560, 1440, 2], [3840, 2160, 2]];
+  let bad = 0;
+  for (const [name, seed] of Object.entries(seeds)) for (const [w, h, d] of views) {
+    const c = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: d });
+    await c.addInitScript((s) => { for (const k in s) localStorage.setItem(k, s[k]); }, seed);
+    const pg = await c.newPage();
+    const errs = [];
+    pg.on('pageerror', (e) => errs.push(e.message));
+    await pg.goto(url);
+    let msg = 'ok';
+    try {
+      await pg.waitForSelector('#begin', { state: 'visible', timeout: 15000 });
+      const r = await pg.evaluate(() => {
+        const bb = document.getElementById('begin').getBoundingClientRect();
+        const cv = document.getElementById('scene');
+        return { inView: bb.width > 0 && bb.height > 0 && bb.bottom <= innerHeight && bb.right <= innerWidth, px: cv.width * cv.height, shown: !document.getElementById('sb-watchdog') };
+      });
+      if (!r.inView) msg = 'begin button outside the viewport';
+      else if (!r.shown) msg = 'watchdog message shown';
+      else if (r.px > 3_100_000) msg = 'canvas too large: ' + r.px + ' px';
+    } catch (e) { msg = 'intro never appeared'; }
+    if (errs.length) msg += ' pageerror: ' + errs.join('; ');
+    if (msg !== 'ok') { bad++; await pg.screenshot({ path: path.join(shots, `large-${name}-${w}x${h}.png`) }); }
+    console.log(name, `${w}x${h}@${d}`, msg);
+    await c.close();
+  }
+  await b.close();
+  console.log(bad ? `large: ${bad} failure(s)` : 'large: all ok');
+  process.exit(bad ? 1 : 0);
+}
 const browser = await chromium.launch({
   args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl'],
 });
