@@ -10,7 +10,9 @@ interface Profile { pitch: number; rate: number; volume: number; prefer: RegExp[
 interface Current { who: Who; resolve: () => void; timer: ReturnType<typeof setTimeout> | undefined; raf: number; accent: number }
 
 export const voice = (() => {
-  const synth = window.speechSynthesis;
+  // Reading speechSynthesis can throw when a browser blocks it (privacy modes, embedded views); that must not stop the game.
+  let synth = undefined as unknown as SpeechSynthesis;   // only used when `supported`
+  try { synth = window.speechSynthesis; } catch (e) { /* stays unsupported */ }
   const supported = !!(synth && window.SpeechSynthesisUtterance);
   let enabled = false;      // becomes true after the Begin click (user gesture)
   let voices: SpeechSynthesisVoice[] = [];

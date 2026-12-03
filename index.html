@@ -8,6 +8,21 @@
 </head>
 <body>
   <div id="root"></div>
+  <noscript>Save Boo needs JavaScript. Please enable it for this site and reload.</noscript>
+  <!-- Classic (non-module) script on purpose: it still runs when the game bundle fails to load or start. -->
+  <script>
+    (function () {
+      function show(why) {
+        var r = document.getElementById('root');
+        if (!r || r.childNodes.length) return;
+        r.innerHTML = '<div style="font:16px/1.5 system-ui,sans-serif;color:#eee;background:#0a0820;min-height:100vh;padding:24px;box-sizing:border-box">' +
+          '<h1 style="margin:0 0 8px">Save Boo could not start</h1>' +
+          '<p>' + why + ' Try reloading, or use an up to date Chrome, Edge, Firefox or Safari.</p></div>';
+      }
+      window.addEventListener('error', function (e) { setTimeout(function () { show('Something went wrong while loading (' + (e && e.message || 'unknown error') + ').'); }, 0); });
+      setTimeout(function () { show('The game did not start.'); }, 8000);
+    })();
+  </script>
   <script type="module" src="/src/main.tsx"></script>
 </body>
 </html>
