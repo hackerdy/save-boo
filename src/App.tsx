@@ -70,25 +70,39 @@ export function App() {
     return ai.ask('confession-reaction', { ...aiCtx(), challenge: 'secret', text });
   }, [aiCtx]);
 
-  // 3D scene lifecycle
+  // 3D scene lifecycle. Created after the first paint so the UI never waits on (or is lost with) the 3D scene.
   useEffect(() => {
-    const s = createScene(canvasRef.current!);
-    sceneRef.current = s;
-    setWebgl(s.ok);
-    s.setReducedMotion(settings.get().reducedMotion);
-    s.setLowPower(settings.get().lowPower);
-    setReady(true);
-    voice.onMouth = (who, v) => { s.mouth(who, v); fbRef.current?.mouth(who, v); };
+    let s: SceneApi | null = null;
+    let gone = false;
+    const lost = () => {
+      if (gone) return;
+      voice.onMouth = (who, v) => fbRef.current?.mouth(who, v);
+      sceneRef.current = null;
+      s?.dispose();
+      setWebgl(false);
+    };
+    const t = setTimeout(() => {
+      if (gone) return;
+      s = createScene(canvasRef.current!, lost);
+      sceneRef.current = s.ok ? s : null;
+      setWebgl(s.ok);
+      s.setReducedMotion(settings.get().reducedMotion);
+      s.setLowPower(settings.get().lowPower);
+      voice.onMouth = (who, v) => { s?.mouth(who, v); fbRef.current?.mouth(who, v); };
+      setReady(true);
+    }, 30);
     const off = voice.onVoices(() => setVoiceTick((n) => n + 1));
     const unlock = () => sfx.unlock();
     window.addEventListener('pointerdown', unlock);
     window.addEventListener('keydown', unlock);
     return () => {
+      gone = true;
+      clearTimeout(t);
       off();
       window.removeEventListener('pointerdown', unlock);
       window.removeEventListener('keydown', unlock);
       voice.cancel();
-      s.dispose();
+      s?.dispose();
     };
   }, []);
 

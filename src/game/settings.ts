@@ -23,8 +23,19 @@ const prefersReduced = () => {
 };
 
 // Only values the user changed are stored, so the OS preference keeps applying until then.
+// Anything read back is validated key by key: wrong types, arrays, strings and unknown keys from older versions are dropped.
+const BOOLS = ['voice', 'reducedMotion', 'largeCaptions', 'lowPower', 'haptics', 'aiEnabled', 'aiRoast'] as const;
+const STRINGS = ['aiBase', 'aiModel', 'aiKey'] as const;
+export function sanitize(raw: unknown): Partial<Settings> {
+  const out: Record<string, boolean | string> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  const o = raw as Record<string, unknown>;
+  for (const k of BOOLS) if (typeof o[k] === 'boolean') out[k] = o[k] as boolean;
+  for (const k of STRINGS) if (typeof o[k] === 'string') out[k] = (o[k] as string).slice(0, 500);
+  return out as Partial<Settings>;
+}
 let stored: Partial<Settings> = {};
-try { stored = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) {}
+try { stored = sanitize(JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
 
 const build = (): Settings => ({
   voice: true,

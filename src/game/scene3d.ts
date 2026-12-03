@@ -36,22 +36,44 @@ export interface SceneApi {
   dispose(): void;
 }
 
-export function createScene(canvas: HTMLCanvasElement): SceneApi {
+/** Never throws: any failure while building the scene returns the no-op API (ok = false), so the DOM fallback stage is used. */
+export function createScene(canvas: HTMLCanvasElement, onLost: () => void = () => {}): SceneApi {
+  try { return buildScene(canvas, onLost); } catch (e) { console.warn('3D scene failed, using the 2D stage', e); return noop(); }
+}
+
+const noop = (): SceneApi => ({
+  ok: false,
+  setProgress() {}, mood() {}, shake() {}, mouth() {}, cam() {}, punch() {}, pass() {}, finale() {}, setReducedMotion() {}, setLowPower() {}, reset() {}, dispose() {},
+});
+
+// Total drawing-buffer pixel budgets. Big desktop monitors multiplied by devicePixelRatio can mean 15M+ pixels,
+// which is fine on a real GPU but freezes the page on software rendering.
+const MAX_PIXELS = 3_000_000;
+const MAX_PIXELS_LOW = 900_000;
+
+function buildScene(canvas: HTMLCanvasElement, onLost: () => void): SceneApi {
   const api: SceneApi = {
     ok: false,
     setProgress() {}, mood() {}, shake() {}, mouth() {}, cam() {}, punch() {}, pass() {}, finale() {}, setReducedMotion() {}, setLowPower() {}, reset() {}, dispose() {},
   };
   let renderer: THREE.WebGLRenderer;
+  let software = false;   // CPU rendered WebGL (no GPU, blocklisted driver): start in low power mode
   try {
     const probe = document.createElement('canvas');
-    if (!(probe.getContext('webgl2') || probe.getContext('webgl'))) return api;
+    const pgl = (probe.getContext('webgl2') || probe.getContext('webgl')) as WebGLRenderingContext | null;
+    if (!pgl) return api;
+    try {
+      const dbg = pgl.getExtension('WEBGL_debug_renderer_info');
+      const name = dbg ? String(pgl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : '';
+      software = /swiftshader|llvmpipe|software|basic render/i.test(name);
+    } catch (e) { /* unknown renderer: treat as hardware */ }
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
   } catch (e) { return api; }
 
   const small = window.matchMedia && window.matchMedia('(max-width: 700px)').matches;
   let MAXDPR = small ? 1.5 : 2;
   let reducedMotion = false;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAXDPR));
+  if (software) MAXDPR = 1;
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.85;
@@ -299,7 +321,9 @@ export function createScene(canvas: HTMLCanvasElement): SceneApi {
   const wantPos = new THREE.Vector3(), wantLook = new THREE.Vector3();
   const tmpLook = new THREE.Vector3();
 
+  let lowPower = false;
   function applyLowPower(on: boolean) {
+    lowPower = on;
     MAXDPR = on ? 1 : small ? 1.5 : 2;
     ffGeo.setDrawRange(0, on ? 18 : FF);
     mists.forEach((m, i) => { m.visible = !on || i % 3 === 0; });
@@ -307,8 +331,9 @@ export function createScene(canvas: HTMLCanvasElement): SceneApi {
   }
 
   function resize() {
-    const w = window.innerWidth, h = window.innerHeight;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAXDPR));
+    const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
+    const budget = lowPower || software ? MAX_PIXELS_LOW : MAX_PIXELS;
+    renderer.setPixelRatio(Math.max(0.5, Math.min(window.devicePixelRatio || 1, MAXDPR, Math.sqrt(budget / (w * h)))));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.fov = w / h < 0.8 ? 68 : 50;
@@ -341,7 +366,8 @@ export function createScene(canvas: HTMLCanvasElement): SceneApi {
     // Auto low-power: if 90 frames average slower than ~24fps, drop resolution and particles once.
     if (!autoLow) {
       slowN++; slowSum += rawDt;
-      if (slowN >= 90) { if (slowSum / slowN > 0.042) { autoLow = true; applyLowPower(true); } slowN = 0; slowSum = 0; }
+      // 90 frames, or 2.5 seconds of frames if they are very slow, whichever comes first.
+      if (slowN >= 90 || slowSum > 2.5) { if (slowSum / slowN > 0.042) { autoLow = true; applyLowPower(true); } slowN = 0; slowSum = 0; }
     }
     const mot = reducedMotion ? 0 : 1;
 
@@ -433,8 +459,15 @@ export function createScene(canvas: HTMLCanvasElement): SceneApi {
     tmpLook.copy(camLook);
     camera.lookAt(tmpLook);
 
-    renderer.render(scene, camera);
+    try { renderer.render(scene, camera); } catch (e) { fail(e); }
   }
+  function fail(e: unknown) {
+    if (disposed) return;
+    console.warn('3D rendering failed, switching to the 2D stage', e);
+    onLost();
+  }
+  const onContextLost = (e: Event) => { e.preventDefault(); fail('webglcontextlost'); };
+  canvas.addEventListener('webglcontextlost', onContextLost);
   raf = requestAnimationFrame(frame);
 
   /* ---------- API ---------- */
@@ -466,6 +499,7 @@ export function createScene(canvas: HTMLCanvasElement): SceneApi {
     window.removeEventListener('orientationchange', resize);
     window.removeEventListener('pointermove', onPointer);
     document.removeEventListener('visibilitychange', onVisibility);
+    canvas.removeEventListener('webglcontextlost', onContextLost);
     cancelAnimationFrame(raf);
     // Free GPU resources: geometries, materials and their textures.
     const mats = new Set<THREE.Material>();
