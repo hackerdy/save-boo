@@ -2,6 +2,7 @@
   "name": "save-boo",
   "private": true,
   "version": "2.0.0",
+  "license": "MIT",
   "type": "module",
   "description": "Save Boo: a 3D Halloween prove-you-are-human game with voice overs",
   "scripts": {

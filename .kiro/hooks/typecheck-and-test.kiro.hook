@@ -1,0 +1,14 @@
+{
+  "enabled": true,
+  "name": "Typecheck and test on save",
+  "description": "When game source changes, run the typecheck and unit tests and fix failures.",
+  "version": "1",
+  "when": {
+    "type": "fileEdited",
+    "patterns": ["src/**/*.ts", "src/**/*.tsx"]
+  },
+  "then": {
+    "type": "askAgent",
+    "prompt": "A source file in src/ was edited. Run `npm run typecheck` and `npm test`. If either fails, fix the cause in the code. Do not change tests just to make them pass."
+  }
+}

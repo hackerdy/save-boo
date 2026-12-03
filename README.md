@@ -2,7 +2,15 @@
 
 **Baby ghost Boo has stopped moving. Prove you are human to bring him back.** A 3D Halloween mini game with voice overs, six absurd "prove you are human" trials, and a Grandghost Mortimer who can improvise with a live AI model so every retry plays differently.
 
-**[Play the live demo](https://hackerdy.github.io/save-boo/)**
+**[Play the live demo](https://hackerdy.github.io/save-boo/)** (no install, works on desktop and phone)
+
+**Category:** Costume Contest. **Hackathon:** Kiroween 2026. **License:** MIT.
+
+## How to play
+
+1. Open the demo and press **Begin** (Enter on keyboard). Optionally turn on **AI Mortimer** on the intro screen.
+2. Listen to Grandghost Mortimer, then pass six trials: the runaway "I am not a ghost" checkbox, select the humans, cursed wobbly text, hold to breathe, tap a heartbeat rhythm, and confess something embarrassing.
+3. Survive the finale twist and get your Humanity Rating card to share.
 
 | Intro | A trial | Mortimer is unimpressed |
 | --- | --- | --- |
@@ -49,9 +57,17 @@ Mortimer can improvise fresh lines: greetings, trial intros, taunts, praise, idl
 - **Bring your own model:** Settings > "Use my own AI endpoint" accepts any OpenAI-compatible base URL (https, or http on localhost), model and API key, stored only in your browser's localStorage and sent only to the endpoint you entered.
 - **CORS:** Pollinations answers with `access-control-allow-origin: *`, so it works from GitHub Pages and `file://`. If it ever stops, the game stays on scripted lines.
 
-## Built with Kiro
+## How Kiro was used
 
-Built with [Kiro](https://kiro.dev) as an agent-driven workflow: a plan split into features (player experience, live AI, process and docs), each implemented against a task file with acceptance criteria, verified by unit tests and a headless Playwright playthrough, and committed separately. The playthroughs double as the test report in [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
+The whole project was built in a single Kiro Web chat session, from the first HTML prototype to the final fixes. An orchestrator agent took each request, wrote a plan split into features with acceptance criteria (spec-style planning), and routed each feature to planner and coder sub-agents. The work went through these steps:
+
+- **Spec-style planning:** requirements, design and task list are in [`.kiro/specs/save-boo/`](.kiro/specs/save-boo/), with project steering in [`.kiro/steering/`](.kiro/steering/) and an optional save hook in [`.kiro/hooks/`](.kiro/hooks/).
+- **Implementation by sub-agents:** each feature was committed separately and merged through pull requests #1 to #7 (v1 game, WebAudio sound, the Vite + React + Three.js rebuild, polish and accessibility, AI Mortimer, load-failure handling, the desktop blank page fix).
+- **Sub-agent semantic review** of changes before merge.
+- **Headless Playwright testing:** `scripts/playthrough.mjs` plays the game end to end, and results are in [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
+- **CI failure diagnosis and fixes,** for example a flaky breathe playthrough and the blank desktop page.
+
+Everything under [`.kiro/`](.kiro/) is documentation of this workflow for judges. The hook file is a suggested setup and was not used during the build.
 
 ## Run, develop, test
 
@@ -86,3 +102,13 @@ Screenshots land in the gitignored `.playthrough-shots/`.
 ## More
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the state machine, the `ChallengeCtx` API and how to add a challenge. Voices come from the browser or OS, so the exact sound varies; on Linux or Android both ghosts may share a voice and differ only by pitch.
+
+## Tech stack
+
+Vite, React 18, TypeScript, Three.js, Web Speech API, WebAudio, vitest, Playwright, GitHub Actions and GitHub Pages.
+
+## License
+
+[MIT](LICENSE), Copyright (c) 2026 hackerdy.
+
+Submission text for Devpost and a demo video script are in [docs/SUBMISSION.md](docs/SUBMISSION.md).
